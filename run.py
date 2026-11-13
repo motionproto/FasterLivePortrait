@@ -38,10 +38,14 @@ from colorama import Fore, Back, Style
 from src.pipelines.faster_live_portrait_pipeline import FasterLivePortraitPipeline
 from src.utils.utils import video_has_audio
 
-if platform.system().lower() == 'windows':
-    FFMPEG = "third_party/ffmpeg-7.0.1-full_build/bin/ffmpeg.exe"
+import shutil
+
+# The Windows integrated package bundled ffmpeg under third_party/; otherwise use ffmpeg from PATH.
+_bundled_ffmpeg = "third_party/ffmpeg-7.0.1-full_build/bin/ffmpeg.exe"
+if platform.system().lower() == 'windows' and os.path.exists(_bundled_ffmpeg):
+    FFMPEG = _bundled_ffmpeg
 else:
-    FFMPEG = "ffmpeg"
+    FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
 
 
 def run_with_video(args):

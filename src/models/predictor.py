@@ -69,7 +69,7 @@ class TensorRTPredictor:
 
         # TODO: 支持动态shape输入
         for idx in range(self.engine.num_io_tensors):
-            name = self.engine[idx]
+            name = self.engine.get_tensor_name(idx)  # TRT10: engine[idx] removed
             is_input = self.engine.get_tensor_mode(name).name == "INPUT"
             shape = self.engine.get_tensor_shape(name)
             dtype = trt.nptype(self.engine.get_tensor_dtype(name))
@@ -94,7 +94,7 @@ class TensorRTPredictor:
         # 目前仅支持 batch 维度的动态处理
         batch_size = 1
         for idx in range(self.engine.num_io_tensors):
-            binding = self.engine[idx]
+            binding = self.engine.get_tensor_name(idx)  # TRT10: engine[idx] removed
             shape = self.engine.get_tensor_shape(binding)
             is_input = self.engine.get_tensor_mode(binding).name == "INPUT"
             if -1 in shape:

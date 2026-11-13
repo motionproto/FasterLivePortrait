@@ -3,10 +3,31 @@
 # @Email   : wenshaoguo0611@gmail.com
 # @Project : FasterLivePortrait
 # @FileName: face_analysis_model.py
+import os
 import pdb
 
 import numpy as np
-from insightface.app.common import Face
+try:
+    from insightface.app.common import Face
+except ImportError:
+    # insightface needs a C++ build on Windows; only its tiny Face container is used here.
+    class Face(dict):
+        def __init__(self, d=None, **kwargs):
+            if d is None:
+                d = {}
+            if kwargs:
+                d.update(**kwargs)
+            for k, v in d.items():
+                setattr(self, k, v)
+
+        def __setattr__(self, name, value):
+            super().__setattr__(name, value)
+            super().__setitem__(name, value)
+
+        __setitem__ = __setattr__
+
+        def __getattr__(self, name):
+            return None
 import cv2
 from .predictor import get_predictor
 from ..utils import face_align
@@ -111,7 +132,8 @@ class FaceAnalysisModel:
         self._num_anchors = 1
         self.center_cache = {}
         self.nms_thresh = 0.4
-        self.det_thresh = 0.5
+        # Avatara: stylized/creature faces often score below 0.5; override with AVATARA_DET_THRESH (e.g. 0.3).
+        self.det_thresh = float(os.environ.get("AVATARA_DET_THRESH", 0.5))
         self.input_size = (512, 512)
         if len(self.face_det.outputs) == 6:
             self.fmc = 3

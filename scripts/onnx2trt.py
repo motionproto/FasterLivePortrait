@@ -58,7 +58,8 @@ class EngineBuilder:
 
         self.builder = trt.Builder(self.trt_logger)
         self.config = self.builder.create_builder_config()
-        self.config.max_workspace_size = 12 * (2 ** 30)  # 12 GB
+        # TensorRT 10: max_workspace_size was removed. 8 GB leaves headroom on a 12 GB card.
+        self.config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, 8 * (2 ** 30))
 
         profile = self.builder.create_optimization_profile()
 
@@ -68,8 +69,8 @@ class EngineBuilder:
         # profile.set_shape("input.1", (1, 3, 512, 512), (1, 3, 512, 512), (1, 3, 512, 512))
 
         self.config.add_optimization_profile(profile)
-        # 严格类型约束
-        self.config.set_flag(trt.BuilderFlag.STRICT_TYPES)
+        # STRICT_TYPES was removed in TensorRT 10; OBEY_PRECISION_CONSTRAINTS is the replacement.
+        self.config.set_flag(trt.BuilderFlag.OBEY_PRECISION_CONSTRAINTS)
 
         self.batch_size = None
         self.network = None
@@ -83,9 +84,8 @@ class EngineBuilder:
         Parse the ONNX graph and create the corresponding TensorRT network definition.
         :param onnx_path: The path to the ONNX graph to load.
         """
-        network_flags = 1 << int(trt.NetworkDefinitionCreationFlag.EXPLICIT_BATCH)
-
-        self.network = self.builder.create_network(network_flags)
+        # TensorRT 10 networks are always explicit-batch; the flag is gone.
+        self.network = self.builder.create_network(0)
         self.parser = trt.OnnxParser(self.network, self.trt_logger)
 
         onnx_path = os.path.realpath(onnx_path)
@@ -105,8 +105,7 @@ class EngineBuilder:
             log.info("Input '{}' with shape {} and dtype {}".format(input.name, input.shape, input.dtype))
         for output in outputs:
             log.info("Output '{}' with shape {} and dtype {}".format(output.name, output.shape, output.dtype))
-        # assert self.batch_size > 0
-        self.builder.max_batch_size = 1
+        # assert self.batch_size > 0  (builder.max_batch_size was removed in TensorRT 10)
 
     def create_engine(
             self,
@@ -129,9 +128,13 @@ class EngineBuilder:
             else:
                 self.config.set_flag(trt.BuilderFlag.FP16)
 
-        with self.builder.build_engine(self.network, self.config) as engine, open(engine_path, "wb") as f:
+        serialized = self.builder.build_serialized_network(self.network, self.config)
+        if serialized is None:
+            log.error("Engine build failed for {}".format(engine_path))
+            sys.exit(1)
+        with open(engine_path, "wb") as f:
             log.info("Serializing engine to file: {:}".format(engine_path))
-            f.write(engine.serialize())
+            f.write(serialized)
 
 
 def main(args):
